@@ -1,0 +1,369 @@
+import 'package:flutter/material.dart';
+
+import '../core/errors.dart';
+import '../core/formatters.dart';
+import '../core/lifecycle_state.dart';
+import '../services/droplink_app_controller.dart';
+import '../widgets/connected_laptop_card.dart';
+import '../widgets/lifecycle_banner.dart';
+import '../widgets/transfer_tile.dart';
+import 'qr_scanner_screen.dart';
+import 'settings_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, required this.controller});
+
+  final DropLinkAppController controller;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  Future<void> _openScannerAndPair() async {
+    final raw = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const QrScannerScreen()),
+    );
+    if (raw == null || !mounted) return;
+    try {
+      await widget.controller.pairWithQrPayload(raw);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Paired and connected securely')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e is DropLinkException ? e.message : e.toString();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
+    }
+  }
+
+  Future<void> _editEndpointAndReconnect() async {
+    final creds = widget.controller.pairing.activeCredentials;
+    if (creds == null) return;
+    final hostController = TextEditingController(text: creds.host);
+    final portController = TextEditingController(text: creds.port.toString());
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Update Host IP / Port'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'If Windows Mobile Hotspot assigned a new local IP, enter it here to reconnect using your pinned certificate.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: hostController,
+              decoration: const InputDecoration(labelText: 'Host IP'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: portController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Port'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Reconnect'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final host = hostController.text.trim();
+      final port = int.tryParse(portController.text.trim());
+      await widget.controller.reconnect(overrideHost: host, overridePort: port);
+    }
+  }
+
+  Future<void> _sendFiles() async {
+    try {
+      final count = await widget.controller.pickAndSendFiles();
+      if (count > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              count == 1 ? 'Queued 1 file to send' : 'Queued $count files to send',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e is DropLinkException ? e.message : e.toString();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final pairing = widget.controller.pairing;
+        final transfersCtrl = widget.controller.transfers;
+        final settings = widget.controller.settings;
+        final scheme = Theme.of(context).colorScheme;
+        final isReady = pairing.state.isReadyForTransfer;
+
+        final active = transfersCtrl.activeTransfers;
+        final recent = transfersCtrl.recentTransfers;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('AmrolDrop'),
+            actions: [
+              IconButton(
+                tooltip: 'Scan QR Code',
+                onPressed: _openScannerAndPair,
+                icon: const Icon(Icons.qr_code_scanner_rounded),
+              ),
+              IconButton(
+                tooltip: 'Settings',
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          SettingsScreen(controller: widget.controller),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            ],
+          ),
+          body: RefreshIndicator(
+            onRefresh: () async {
+              if (isReady) {
+                await transfersCtrl.syncFromServer();
+              } else if (pairing.activeCredentials != null) {
+                await widget.controller.reconnect();
+              }
+            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+              children: [
+                LifecycleBanner(
+                  state: pairing.state,
+                  laptopName: pairing.activeCredentials?.laptopName,
+                  errorMessage: pairing.errorMessage,
+                  onScanQr: _openScannerAndPair,
+                  onReconnect: () => widget.controller.reconnect(),
+                ),
+                if (widget.controller.noticeMessage != null) ...[
+                  const SizedBox(height: 10),
+                  MaterialBanner(
+                    content: Text(widget.controller.noticeMessage!),
+                    actions: [
+                      TextButton(
+                        onPressed: widget.controller.pickReceiveFolder,
+                        child: const Text('Choose Folder'),
+                      ),
+                      TextButton(
+                        onPressed: widget.controller.clearNotice,
+                        child: const Text('Dismiss'),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                ConnectedLaptopCard(
+                  state: pairing.state,
+                  credentials: pairing.activeCredentials,
+                  onScanQr: _openScannerAndPair,
+                  onReconnect: () => widget.controller.reconnect(),
+                  onDisconnect: pairing.disconnect,
+                  onEditEndpoint: _editEndpointAndReconnect,
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Card(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: isReady ? _sendFiles : null,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.upload_file_rounded,
+                                  color: isReady
+                                      ? scheme.primary
+                                      : scheme.outline,
+                                  size: 26,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'Send Files',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isReady
+                                      ? 'Photos, videos, docs, any file'
+                                      : 'Connect to PC first',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Card(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: widget.controller.pickReceiveFolder,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  settings.hasReceiveFolder &&
+                                          widget.controller.safFolderValid
+                                      ? Icons.folder_copy_rounded
+                                      : Icons.create_new_folder_outlined,
+                                  color: settings.hasReceiveFolder
+                                      ? const Color(0xFF059669)
+                                      : scheme.secondary,
+                                  size: 26,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'Receive Folder',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  settings.hasReceiveFolder
+                                      ? '${settings.safFolderName ?? "Selected"} • ${widget.controller.availableStorageBytes != null ? formatBytes(widget.controller.availableStorageBytes!) : "Ready"}'
+                                      : 'Tap to pick SAF folder',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Transfers',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    if (recent.isNotEmpty)
+                      TextButton(
+                        onPressed: transfersCtrl.clearCompleted,
+                        child: const Text('Clear recent'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (active.isEmpty && recent.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 28,
+                        horizontal: 20,
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.swap_horiz_rounded,
+                            size: 36,
+                            color: scheme.outline,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'No transfers yet',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Send files from this phone or drop files onto AmrolDrop Desktop on Windows.',
+                            textAlign: TextAlign.center,
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else ...[
+                  ...active.map(
+                    (t) => TransferTile(
+                      item: t,
+                      onCancel: () => transfersCtrl.cancelTransfer(t.transferId),
+                      onRetry: () => transfersCtrl.retryTransfer(t.transferId),
+                      onRemove: () => transfersCtrl.removeTransfer(t.transferId),
+                    ),
+                  ),
+                  ...recent.map(
+                    (t) => TransferTile(
+                      item: t,
+                      onCancel: () => transfersCtrl.cancelTransfer(t.transferId),
+                      onRetry: () => transfersCtrl.retryTransfer(t.transferId),
+                      onRemove: () => transfersCtrl.removeTransfer(t.transferId),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

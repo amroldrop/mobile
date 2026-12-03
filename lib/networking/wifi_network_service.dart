@@ -1,0 +1,34 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+/// Binds Android sockets to the active Wi-Fi interface when talking to a local
+/// Windows Hotspot host so Cellular Mobile Data does not intercept unvalidated
+/// local-only Wi-Fi connections.
+class WifiNetworkService {
+  static const MethodChannel _channel =
+      MethodChannel('com.droplink.droplink/network');
+
+  Future<bool> bindWifiIfAvailable() async {
+    if (!Platform.isAndroid) {
+      return false;
+    }
+    try {
+      final bound = await _channel.invokeMethod<bool>('bindWifiNetwork');
+      return bound ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> unbind() async {
+    if (!Platform.isAndroid) {
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('unbindNetwork');
+    } catch (_) {
+      // Ignore in headless/test environments
+    }
+  }
+}
