@@ -130,7 +130,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('AmrolDrop'),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.asset(
+                    'assets/images/amroldrop_icon.png',
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Text('AmrolDrop'),
+              ],
+            ),
             actions: [
               IconButton(
                 tooltip: 'Scan QR Code',
