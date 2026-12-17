@@ -172,6 +172,8 @@ class DropLinkApiClient {
     required TransferDirection direction,
     String? mimeType,
     String? sha256Hex,
+    String? relativePath,
+    String? ruleId,
   }) async {
     final json = await _requestJson(
       'POST',
@@ -182,6 +184,9 @@ class DropLinkApiClient {
         'direction': direction.name,
         if (mimeType != null && mimeType.isNotEmpty) 'mime_type': mimeType,
         if (sha256Hex != null && sha256Hex.isNotEmpty) 'sha256': sha256Hex,
+        if (relativePath != null && relativePath.isNotEmpty)
+          'relative_path': relativePath,
+        if (ruleId != null && ruleId.isNotEmpty) 'rule_id': ruleId,
       },
     );
     return _extractTransfer(json);
@@ -245,7 +250,76 @@ class DropLinkApiClient {
     return _requestJson(
       'POST',
       '/api/v1/clipboard',
-      body: {'text': text},
+      body: {'content_type': 'text', 'text': text},
+    );
+  }
+
+  Future<Map<String, dynamic>> postClipboardImage(
+    String imageBase64, {
+    String mimeType = 'image/png',
+  }) async {
+    return _requestJson(
+      'POST',
+      '/api/v1/clipboard',
+      body: {
+        'content_type': 'image',
+        'image_base64': imageBase64,
+        'mime_type': mimeType,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> getSyncManifest({String? ruleId}) async {
+    final path = ruleId != null && ruleId.isNotEmpty
+        ? '/api/v1/sync/manifest?rule_id=${Uri.encodeQueryComponent(ruleId)}'
+        : '/api/v1/sync/manifest';
+    return _requestJson('GET', path);
+  }
+
+  Future<Map<String, dynamic>> upsertSyncRule({
+    String? ruleId,
+    String? localDir,
+    required String remoteLabel,
+    String? remoteUri,
+    String direction = 'android_to_windows',
+  }) async {
+    return _requestJson(
+      'POST',
+      '/api/v1/sync/rules',
+      body: {
+        'rule_id': ?ruleId,
+        if (localDir != null && localDir.isNotEmpty) 'local_dir': localDir,
+        'remote_label': remoteLabel,
+        if (remoteUri != null && remoteUri.isNotEmpty) 'remote_uri': remoteUri,
+        'direction': direction,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> toggleSyncRule(String ruleId, bool paused) async {
+    return _requestJson(
+      'POST',
+      '/api/v1/sync/rules/$ruleId/toggle',
+      body: {'paused': paused},
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteSyncRule(String ruleId) async {
+    return _requestJson('DELETE', '/api/v1/sync/rules/$ruleId');
+  }
+
+  Future<Map<String, dynamic>> completeSyncRule(
+    String ruleId, {
+    required int filesSynced,
+    String? error,
+  }) async {
+    return _requestJson(
+      'POST',
+      '/api/v1/sync/rules/$ruleId/complete',
+      body: {
+        'files_synced': filesSynced,
+        'error': ?error,
+      },
     );
   }
 

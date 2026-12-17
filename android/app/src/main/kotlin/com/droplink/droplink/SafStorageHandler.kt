@@ -173,6 +173,23 @@ class SafStorageHandler(
                     mainHandler.post { result.success(null) }
                 }
             }
+            "listTreeFiles" -> {
+                val treeUri = call.argument<String>("treeUri")
+                if (treeUri.isNullOrBlank()) {
+                    result.error("INVALID_ARGS", "treeUri is required", null)
+                    return
+                }
+                ioExecutor.execute {
+                    try {
+                        val files = listTreeFilesRecursive(Uri.parse(treeUri))
+                        mainHandler.post { result.success(files) }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            result.error("SAF_LIST_ERROR", e.message ?: "Failed listing tree files", null)
+                        }
+                    }
+                }
+            }
             "getDocumentInfo" -> {
                 val uriStr = call.argument<String>("uri")
                 if (uriStr.isNullOrBlank()) {
@@ -547,5 +564,59 @@ class SafStorageHandler(
             "sizeBytes" to sizeBytes,
             "mimeType" to mimeType,
         )
+    }
+
+    private fun listTreeFilesRecursive(treeUri: Uri): List<Map<String, Any?>> {
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val out = mutableListOf<Map<String, Any?>>()
+        val stack = ArrayDeque<Pair<String, String>>()
+        stack.addLast(rootDocId to "")
+
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        )
+
+        while (stack.isNotEmpty() && out.size < 10_000) {
+            val (docId, prefix) = stack.removeLast()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            activity.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+
+                while (cursor.moveToNext() && out.size < 10_000) {
+                    if (idIdx < 0 || nameIdx < 0) continue
+                    val childId = cursor.getString(idIdx) ?: continue
+                    val name = cursor.getString(nameIdx) ?: continue
+                    val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
+                    val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+                    val modified = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) / 1000L else 0L
+                    val relPath = if (prefix.isEmpty()) name else "$prefix/$name"
+
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        stack.addLast(childId to relPath)
+                    } else {
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                        out.add(
+                            mapOf(
+                                "uri" to docUri.toString(),
+                                "fileName" to name,
+                                "relativePath" to relPath,
+                                "sizeBytes" to size,
+                                "mimeType" to mime,
+                                "modifiedAt" to modified,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return out
     }
 }

@@ -208,9 +208,108 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: settings.clipboardSyncEnabled,
                       onChanged: widget.controller.updateClipboardSync,
                     ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      title: const Text('Image Clipboard Sync'),
+                      subtitle: const Text(
+                        'Allow syncing copied images/screenshots (up to 10 MiB)',
+                      ),
+                      value: settings.clipboardImageSyncEnabled,
+                      onChanged: settings.clipboardSyncEnabled
+                          ? widget.controller.updateClipboardImageSync
+                          : null,
+                    ),
                   ],
                 ),
               ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Automated Folder Sync',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () async {
+                      try {
+                        await widget.controller.addFolderSyncRule();
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.toString())),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add Folder'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              if (widget.controller.syncRules.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'No folder sync rules configured. Pick an Android folder to back up to Windows over local Wi-Fi.',
+                    ),
+                  ),
+                )
+              else
+                ...widget.controller.syncRules.map(
+                  (rule) => Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.folder_copy_rounded,
+                        color: rule.paused
+                            ? scheme.onSurfaceVariant
+                            : scheme.primary,
+                      ),
+                      title: Text(rule.remoteLabel),
+                      subtitle: Text(
+                        '${rule.paused ? "Paused" : "Active"} • ${rule.filesSynced} synced\n→ ${rule.localDir}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      isThreeLine: true,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!rule.paused)
+                            IconButton(
+                              tooltip: 'Sync now',
+                              onPressed: () =>
+                                  widget.controller.runSyncRule(rule),
+                              icon: const Icon(Icons.sync_rounded),
+                            ),
+                          IconButton(
+                            tooltip: rule.paused ? 'Resume' : 'Pause',
+                            onPressed: () => widget.controller
+                                .toggleSyncRule(rule.ruleId, !rule.paused),
+                            icon: Icon(
+                              rule.paused
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.pause_rounded,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove rule',
+                            onPressed: () =>
+                                widget.controller.removeSyncRule(rule.ruleId),
+                            icon: Icon(
+                              Icons.delete_outline_rounded,
+                              color: scheme.error,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 20),
               Text(
                 'Trusted Laptops',

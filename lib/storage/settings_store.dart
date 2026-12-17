@@ -8,6 +8,7 @@ class SettingsStore {
   static const _themeModeKey = 'droplink_theme_mode';
   static const _autoReconnectKey = 'droplink_auto_reconnect';
   static const _clipboardSyncKey = 'droplink_clipboard_sync';
+  static const _clipboardImageSyncKey = 'droplink_clipboard_image_sync';
   static const _safTreeUriKey = 'droplink_saf_tree_uri';
   static const _safFolderNameKey = 'droplink_saf_folder_name';
 
@@ -24,6 +25,7 @@ class SettingsStore {
       themeMode: themeMode,
       autoReconnect: prefs.getBool(_autoReconnectKey) ?? true,
       clipboardSyncEnabled: prefs.getBool(_clipboardSyncKey) ?? false,
+      clipboardImageSyncEnabled: prefs.getBool(_clipboardImageSyncKey) ?? false,
       safTreeUri: prefs.getString(_safTreeUriKey),
       safFolderName: prefs.getString(_safFolderNameKey),
     );
@@ -35,6 +37,8 @@ class SettingsStore {
     await prefs.setString(_themeModeKey, settings.themeMode.name);
     await prefs.setBool(_autoReconnectKey, settings.autoReconnect);
     await prefs.setBool(_clipboardSyncKey, settings.clipboardSyncEnabled);
+    await prefs.setBool(
+        _clipboardImageSyncKey, settings.clipboardImageSyncEnabled);
     if (settings.safTreeUri != null && settings.safTreeUri!.isNotEmpty) {
       await prefs.setString(_safTreeUriKey, settings.safTreeUri!);
     } else {

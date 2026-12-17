@@ -7,6 +7,7 @@ class AppSettings {
     this.themeMode = ThemeMode.system,
     this.autoReconnect = true,
     this.clipboardSyncEnabled = false,
+    this.clipboardImageSyncEnabled = false,
     this.safTreeUri,
     this.safFolderName,
   });
@@ -15,6 +16,7 @@ class AppSettings {
   final ThemeMode themeMode;
   final bool autoReconnect;
   final bool clipboardSyncEnabled;
+  final bool clipboardImageSyncEnabled;
   final String? safTreeUri;
   final String? safFolderName;
 
@@ -26,6 +28,7 @@ class AppSettings {
     ThemeMode? themeMode,
     bool? autoReconnect,
     bool? clipboardSyncEnabled,
+    bool? clipboardImageSyncEnabled,
     String? safTreeUri,
     String? safFolderName,
     bool clearSafFolder = false,
@@ -35,6 +38,8 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       autoReconnect: autoReconnect ?? this.autoReconnect,
       clipboardSyncEnabled: clipboardSyncEnabled ?? this.clipboardSyncEnabled,
+      clipboardImageSyncEnabled:
+          clipboardImageSyncEnabled ?? this.clipboardImageSyncEnabled,
       safTreeUri: clearSafFolder ? null : (safTreeUri ?? this.safTreeUri),
       safFolderName:
           clearSafFolder ? null : (safFolderName ?? this.safFolderName),

@@ -12,6 +12,8 @@ import '../core/formatters.dart';
 import '../core/lifecycle_state.dart';
 import '../models/app_settings.dart';
 import '../models/paired_credentials.dart';
+import '../models/sync_rule.dart';
+import '../models/ws_event.dart';
 import '../pairing/pairing_controller.dart';
 import '../storage/saf_storage_service.dart';
 import '../storage/secure_credential_store.dart';
@@ -39,16 +41,22 @@ class DropLinkAppController extends ChangeNotifier {
     _transfers.addListener(_onChildChanged);
   }
 
+  static const _ecosystemChannel =
+      MethodChannel('com.droplink.droplink/ecosystem');
+
   final SettingsStore _settingsStore;
   final SafStorageService _safStorage;
   late final PairingController _pairing;
   late final TransferController _transfers;
+  StreamSubscription<DropLinkWsEvent>? _wsEcoSub;
 
   AppSettings _settings = const AppSettings();
   bool _initialized = false;
   int? _availableStorageBytes;
   bool _safFolderValid = false;
   String? _noticeMessage;
+  List<FolderSyncRule> _syncRules = const [];
+  SharedIntentPayload? _pendingShare;
 
   PairingController get pairing => _pairing;
   TransferController get transfers => _transfers;
@@ -57,19 +65,45 @@ class DropLinkAppController extends ChangeNotifier {
   int? get availableStorageBytes => _availableStorageBytes;
   bool get safFolderValid => _safFolderValid;
   String? get noticeMessage => _noticeMessage;
+  List<FolderSyncRule> get syncRules => List.unmodifiable(_syncRules);
 
   Future<void> initialize() async {
     _settings = await _settingsStore.load();
     await _refreshSafFolderState();
+    _wsEcoSub ??= _pairing.events.listen(_handleEcosystemWsEvent);
+    _ecosystemChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onShareReceived') {
+        final payload =
+            SharedIntentPayload.fromPlatformMap(call.arguments as Map?);
+        if (payload != null) {
+          await handleIncomingShare(payload);
+        }
+      }
+    });
     await _pairing.initialize(
       deviceName: _settings.deviceName,
       autoReconnect: _settings.autoReconnect,
     );
     if (_pairing.state.isReadyForTransfer) {
       await _transfers.syncFromServer();
+      await refreshSyncRules();
     }
     _initialized = true;
     notifyListeners();
+
+    unawaited(
+      _ecosystemChannel
+          .invokeMethod<dynamic>('getInitialShare')
+          .then((initial) async {
+            if (initial is Map) {
+              final payload = SharedIntentPayload.fromPlatformMap(initial);
+              if (payload != null) {
+                await handleIncomingShare(payload);
+              }
+            }
+          })
+          .catchError((_) {}),
+    );
   }
 
   Future<void> _refreshSafFolderState() async {
@@ -157,6 +191,12 @@ class DropLinkAppController extends ChangeNotifier {
     );
     if (ok) {
       await _transfers.syncFromServer();
+      await refreshSyncRules();
+      if (_pendingShare != null) {
+        final pending = _pendingShare!;
+        _pendingShare = null;
+        await handleIncomingShare(pending);
+      }
     }
     return ok;
   }
@@ -253,6 +293,235 @@ class DropLinkAppController extends ChangeNotifier {
     await api.postLink(url.trim(), title: title);
   }
 
+  Future<void> updateClipboardImageSync(bool enabled) async {
+    _settings = _settings.copyWith(clipboardImageSyncEnabled: enabled);
+    await _settingsStore.save(_settings);
+    notifyListeners();
+  }
+
+  Future<void> pushClipboardImageToHost() async {
+    if (!_settings.clipboardSyncEnabled || !_settings.clipboardImageSyncEnabled) {
+      throw const DropLinkException(
+        code: 'forbidden',
+        message: 'Enable Image Clipboard Sync in Settings first.',
+      );
+    }
+    final api = _pairing.apiClient;
+    if (api == null) {
+      throw const DropLinkException(
+        code: 'not_connected',
+        message: 'Connect to a Windows PC first.',
+      );
+    }
+    final res = await _ecosystemChannel.invokeMapMethod<String, dynamic>(
+      'readClipboardImage',
+      {'maxBytes': 10 * 1024 * 1024},
+    );
+    final b64 = res?['imageBase64'] as String?;
+    final mime = res?['mimeType'] as String? ?? 'image/png';
+    if (b64 == null || b64.isEmpty) {
+      throw const DropLinkException(
+        code: 'bad_request',
+        message: 'Android clipboard has no image to send.',
+      );
+    }
+    await api.postClipboardImage(b64, mimeType: mime);
+  }
+
+  Future<void> handleIncomingShare(SharedIntentPayload payload) async {
+    if (!_pairing.state.isReadyForTransfer) {
+      _pendingShare = payload;
+      _setBannerNotice('Connect to your Windows PC to send the shared item.');
+      return;
+    }
+    switch (payload.kind) {
+      case SharedIntentKind.url:
+        if (payload.text != null) {
+          await shareLinkToHost(payload.text!, title: payload.subject);
+          _setBannerNotice('Shared link sent to Windows.');
+        }
+        break;
+      case SharedIntentKind.text:
+        if (payload.text != null && _settings.clipboardSyncEnabled) {
+          await _pairing.apiClient?.postClipboard(payload.text!);
+          _setBannerNotice('Shared text sent to Windows clipboard.');
+        } else {
+          _setBannerNotice('Enable Clipboard Sync in Settings to share text.');
+        }
+        break;
+      case SharedIntentKind.files:
+        final sources = payload.files
+            .map(
+              (f) => UploadSourceFile(
+                fileName: sanitizeFileName(f.fileName),
+                fileSize: f.fileSize,
+                uriString: f.uri,
+                mimeType: f.mimeType ?? lookupMimeType(f.fileName),
+              ),
+            )
+            .toList();
+        if (sources.isNotEmpty) {
+          await _transfers.enqueueUploads(sources);
+          _setBannerNotice(
+            'Sending ${sources.length} shared file${sources.length == 1 ? '' : 's'} to Windows.',
+          );
+        }
+        break;
+    }
+  }
+
+  Future<void> refreshSyncRules() async {
+    final api = _pairing.apiClient;
+    if (api == null) return;
+    try {
+      final json = await api.getSyncManifest();
+      final list = json['rules'] as List<dynamic>? ?? const [];
+      _syncRules = list
+          .whereType<Map<String, dynamic>>()
+          .map(FolderSyncRule.fromJson)
+          .toList();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> addFolderSyncRule() async {
+    final api = _pairing.apiClient;
+    if (api == null) {
+      throw const DropLinkException(
+        code: 'not_connected',
+        message: 'Connect to a Windows PC before adding a sync rule.',
+      );
+    }
+    final dir = await _safStorage.pickDestinationFolder();
+    if (dir == null) return;
+    final json = await api.upsertSyncRule(
+      remoteLabel: dir.displayName,
+      remoteUri: dir.treeUri,
+    );
+    final list = json['rules'] as List<dynamic>? ?? const [];
+    _syncRules = list
+        .whereType<Map<String, dynamic>>()
+        .map(FolderSyncRule.fromJson)
+        .toList();
+    notifyListeners();
+  }
+
+  Future<void> toggleSyncRule(String ruleId, bool paused) async {
+    final api = _pairing.apiClient;
+    if (api == null) return;
+    final json = await api.toggleSyncRule(ruleId, paused);
+    final list = json['rules'] as List<dynamic>? ?? const [];
+    _syncRules = list
+        .whereType<Map<String, dynamic>>()
+        .map(FolderSyncRule.fromJson)
+        .toList();
+    notifyListeners();
+  }
+
+  Future<void> removeSyncRule(String ruleId) async {
+    final api = _pairing.apiClient;
+    if (api == null) return;
+    final json = await api.deleteSyncRule(ruleId);
+    final list = json['rules'] as List<dynamic>? ?? const [];
+    _syncRules = list
+        .whereType<Map<String, dynamic>>()
+        .map(FolderSyncRule.fromJson)
+        .toList();
+    notifyListeners();
+  }
+
+  Future<int> runSyncRule(FolderSyncRule rule) async {
+    final api = _pairing.apiClient;
+    if (api == null || rule.paused || !rule.enabled) return 0;
+    final treeUri = rule.remoteUri;
+    if (treeUri == null || treeUri.isEmpty) {
+      _setBannerNotice(
+        'Pick a local Android folder for "${rule.remoteLabel}" first.',
+      );
+      return 0;
+    }
+
+    try {
+      final manifestJson = await api.getSyncManifest(ruleId: rule.ruleId);
+      final remoteFiles = (manifestJson['files'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(SyncManifestEntry.fromJson)
+          .toList();
+      final remoteByPath = <String, int>{
+        for (final f in remoteFiles) f.relativePath: f.fileSize,
+      };
+
+      final localFiles = await _safStorage.listTreeFiles(treeUri);
+      final toUpload = <UploadSourceFile>[];
+      for (final f in localFiles) {
+        final rel = f['relativePath'] as String? ?? '';
+        final size = (f['sizeBytes'] as num?)?.toInt() ?? 0;
+        final uri = f['uri'] as String? ?? '';
+        final name = f['fileName'] as String? ?? 'file';
+        if (rel.isEmpty || uri.isEmpty) continue;
+        if (remoteByPath[rel] == size) continue;
+        toUpload.add(
+          UploadSourceFile(
+            fileName: sanitizeFileName(name),
+            fileSize: size,
+            uriString: uri,
+            mimeType: f['mimeType'] as String? ?? lookupMimeType(name),
+            relativePath: rel,
+            ruleId: rule.ruleId,
+          ),
+        );
+      }
+
+      if (toUpload.isNotEmpty) {
+        await _transfers.enqueueUploads(toUpload);
+      }
+      await api.completeSyncRule(rule.ruleId, filesSynced: toUpload.length);
+      await refreshSyncRules();
+      _setBannerNotice(
+        'Synced ${toUpload.length} new/updated file${toUpload.length == 1 ? '' : 's'} for ${rule.remoteLabel}.',
+      );
+      return toUpload.length;
+    } catch (e) {
+      await api
+          .completeSyncRule(rule.ruleId, filesSynced: 0, error: e.toString())
+          .catchError((_) => <String, dynamic>{});
+      _setBannerNotice('Sync failed for ${rule.remoteLabel}: $e');
+      return 0;
+    }
+  }
+
+  void _handleEcosystemWsEvent(DropLinkWsEvent evt) {
+    if (evt.type == DropLinkEventType.syncRulesUpdated) {
+      final list = evt.data['rules'] as List<dynamic>? ?? const [];
+      _syncRules = list
+          .whereType<Map<String, dynamic>>()
+          .map(FolderSyncRule.fromJson)
+          .toList();
+      notifyListeners();
+    } else if (evt.type == DropLinkEventType.syncTriggered) {
+      final rule = FolderSyncRule.fromJson(evt.data);
+      unawaited(runSyncRule(rule));
+    } else if (evt.type == DropLinkEventType.clipboardUpdated &&
+        evt.data['contentType'] == 'image' &&
+        _settings.clipboardSyncEnabled &&
+        _settings.clipboardImageSyncEnabled) {
+      final b64 = evt.data['imageBase64'] as String?;
+      final mime = evt.data['mimeType'] as String? ?? 'image/png';
+      if (b64 != null && b64.isNotEmpty) {
+        unawaited(
+          _ecosystemChannel
+              .invokeMethod<void>('writeClipboardImage', {
+                'imageBase64': b64,
+                'mimeType': mime,
+                'maxBytes': 10 * 1024 * 1024,
+              })
+              .catchError((_) {}),
+        );
+        _setBannerNotice('Received image clipboard from Windows.');
+      }
+    }
+  }
+
   void _setBannerNotice(String message) {
     _noticeMessage = message;
     notifyListeners();
@@ -269,6 +538,7 @@ class DropLinkAppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _wsEcoSub?.cancel();
     _pairing.removeListener(_onChildChanged);
     _transfers.removeListener(_onChildChanged);
     _transfers.dispose();

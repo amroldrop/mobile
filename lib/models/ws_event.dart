@@ -12,6 +12,8 @@ enum DropLinkEventType {
   transferCancelled,
   clipboardUpdated,
   linkShared,
+  syncRulesUpdated,
+  syncTriggered,
   unknown,
 }
 
@@ -39,6 +41,10 @@ DropLinkEventType parseEventType(String? name) {
       return DropLinkEventType.clipboardUpdated;
     case 'link_shared':
       return DropLinkEventType.linkShared;
+    case 'sync_rules_updated':
+      return DropLinkEventType.syncRulesUpdated;
+    case 'sync_triggered':
+      return DropLinkEventType.syncTriggered;
     default:
       return DropLinkEventType.unknown;
   }

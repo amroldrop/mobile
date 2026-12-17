@@ -38,9 +38,14 @@ void main() {
       }
       return null;
     });
+    const ecoChannel = MethodChannel('com.droplink.droplink/ecosystem');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ecoChannel, (call) async => null);
     addTearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ecoChannel, null);
     });
 
     SharedPreferences.setMockInitialValues({});

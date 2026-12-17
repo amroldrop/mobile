@@ -22,6 +22,8 @@ class UploadSourceFile {
     required this.uriString,
     this.localFilePath,
     this.mimeType,
+    this.relativePath,
+    this.ruleId,
   });
 
   final String fileName;
@@ -29,6 +31,8 @@ class UploadSourceFile {
   final String uriString;
   final String? localFilePath;
   final String? mimeType;
+  final String? relativePath;
+  final String? ruleId;
 }
 
 /// Manages bidirectional streaming file transfers, progress/speed/ETA,
@@ -118,6 +122,8 @@ class TransferController extends ChangeNotifier {
         fileSize: file.fileSize,
         direction: TransferDirection.upload,
         mimeType: mime,
+        relativePath: file.relativePath,
+        ruleId: file.ruleId,
       );
       final enriched = created.copyWith(localSourceUri: file.uriString);
       _uploadSources[enriched.transferId] = file;

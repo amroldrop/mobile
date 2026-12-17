@@ -83,6 +83,18 @@ class SafStorageService {
     );
   }
 
+  Future<List<Map<String, dynamic>>> listTreeFiles(String treeUri) async {
+    final raw = await _channel.invokeMethod<List<dynamic>>(
+      'listTreeFiles',
+      {'treeUri': treeUri},
+    );
+    if (raw == null) return const [];
+    return raw
+        .whereType<Map<dynamic, dynamic>>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+  }
+
   Future<int?> getAvailableSpaceBytes(String? treeUri) async {
     try {
       return await _channel.invokeMethod<int>(

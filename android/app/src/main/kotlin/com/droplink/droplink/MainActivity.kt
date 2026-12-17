@@ -8,6 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var safHandler: SafStorageHandler? = null
     private var wifiBinder: WifiNetworkBinder? = null
+    private var ecosystemHandler: ShareAndClipboardHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -24,6 +25,21 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             WifiNetworkBinder.CHANNEL_NAME,
         ).setMethodCallHandler(binder)
+
+        val ecoChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            ShareAndClipboardHandler.CHANNEL_NAME,
+        )
+        val eco = ShareAndClipboardHandler(this, ecoChannel)
+        ecosystemHandler = eco
+        ecoChannel.setMethodCallHandler(eco)
+        eco.handleIntent(intent, emitLive = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ecosystemHandler?.handleIntent(intent, emitLive = true)
     }
 
     @Deprecated("Deprecated in Java")
@@ -39,6 +55,7 @@ class MainActivity : FlutterActivity() {
         safHandler = null
         wifiBinder?.unbindNetwork()
         wifiBinder = null
+        ecosystemHandler = null
         super.onDestroy()
     }
 }

@@ -276,6 +276,8 @@ class PairingController extends ChangeNotifier {
         }
       case DropLinkEventType.clipboardUpdated:
       case DropLinkEventType.linkShared:
+      case DropLinkEventType.syncRulesUpdated:
+      case DropLinkEventType.syncTriggered:
       case DropLinkEventType.unknown:
         break;
     }
