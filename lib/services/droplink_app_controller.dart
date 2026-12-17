@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mime/mime.dart';
+
+import '../core/errors.dart';
 
 import '../core/formatters.dart';
 import '../core/lifecycle_state.dart';
@@ -125,6 +128,12 @@ class DropLinkAppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateClipboardSync(bool enabled) async {
+    _settings = _settings.copyWith(clipboardSyncEnabled: enabled);
+    await _settingsStore.save(_settings);
+    notifyListeners();
+  }
+
   Future<void> pairWithQrPayload(String rawPayload) async {
     await _pairing.pairFromQrJson(
       rawPayload,
@@ -152,10 +161,12 @@ class DropLinkAppController extends ChangeNotifier {
     return ok;
   }
 
-  Future<int> pickAndSendFiles() async {
+  Future<int> pickAndSendFiles({bool mediaOnly = false}) async {
     final picked = await FilePicker.pickFiles(
-      dialogTitle: 'Select files to send to Windows',
-      type: FileType.any,
+      dialogTitle: mediaOnly
+          ? 'Select photos & videos to send'
+          : 'Select files to send to Windows',
+      type: mediaOnly ? FileType.media : FileType.any,
       androidOptions: const FilePickerAndroidOptions(
         safOptions: AndroidSAFOptions(
           grant: AndroidSAFGrant.transient,
@@ -198,6 +209,48 @@ class DropLinkAppController extends ChangeNotifier {
 
     await _transfers.enqueueUploads(sources);
     return sources.length;
+  }
+
+  Future<void> pushClipboardToHost() async {
+    if (!_settings.clipboardSyncEnabled) {
+      throw const DropLinkException(
+        code: 'forbidden',
+        message: 'Enable Clipboard Sync in Settings first.',
+      );
+    }
+    final api = _pairing.apiClient;
+    if (api == null) {
+      throw const DropLinkException(
+        code: 'not_connected',
+        message: 'Connect to a Windows PC first.',
+      );
+    }
+    final clipData = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = clipData?.text?.trim() ?? '';
+    if (text.isEmpty) {
+      throw const DropLinkException(
+        code: 'bad_request',
+        message: 'Android clipboard has no text to send.',
+      );
+    }
+    await api.postClipboard(text);
+  }
+
+  Future<void> copyHostClipboardToDevice() async {
+    final text = _transfers.latestClipboardText;
+    if (text == null || text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+  }
+
+  Future<void> shareLinkToHost(String url, {String? title}) async {
+    final api = _pairing.apiClient;
+    if (api == null) {
+      throw const DropLinkException(
+        code: 'not_connected',
+        message: 'Connect to a Windows PC first.',
+      );
+    }
+    await api.postLink(url.trim(), title: title);
   }
 
   void _setBannerNotice(String message) {

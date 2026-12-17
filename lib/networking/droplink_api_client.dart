@@ -225,6 +225,41 @@ class DropLinkApiClient {
     return _extractTransfer(json);
   }
 
+  Future<TransferItem> pauseTransfer(String transferId) async {
+    final json =
+        await _requestJson('POST', '/api/v1/transfers/$transferId/pause');
+    return _extractTransfer(json);
+  }
+
+  Future<TransferItem> resumeTransfer(String transferId) async {
+    final json =
+        await _requestJson('POST', '/api/v1/transfers/$transferId/resume');
+    return _extractTransfer(json);
+  }
+
+  Future<Map<String, dynamic>> getClipboard() async {
+    return _requestJson('GET', '/api/v1/clipboard');
+  }
+
+  Future<Map<String, dynamic>> postClipboard(String text) async {
+    return _requestJson(
+      'POST',
+      '/api/v1/clipboard',
+      body: {'text': text},
+    );
+  }
+
+  Future<Map<String, dynamic>> postLink(String url, {String? title}) async {
+    return _requestJson(
+      'POST',
+      '/api/v1/links',
+      body: {
+        'url': url,
+        if (title != null && title.isNotEmpty) 'title': title,
+      },
+    );
+  }
+
   Future<void> deleteTransfer(String transferId) async {
     await _requestJson('DELETE', '/api/v1/transfers/$transferId');
   }

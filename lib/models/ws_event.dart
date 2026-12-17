@@ -5,9 +5,13 @@ enum DropLinkEventType {
   deviceDisconnected,
   transferStarted,
   transferProgress,
+  transferPaused,
+  transferResumed,
   transferCompleted,
   transferFailed,
   transferCancelled,
+  clipboardUpdated,
+  linkShared,
   unknown,
 }
 
@@ -21,12 +25,20 @@ DropLinkEventType parseEventType(String? name) {
       return DropLinkEventType.transferStarted;
     case 'transfer_progress':
       return DropLinkEventType.transferProgress;
+    case 'transfer_paused':
+      return DropLinkEventType.transferPaused;
+    case 'transfer_resumed':
+      return DropLinkEventType.transferResumed;
     case 'transfer_completed':
       return DropLinkEventType.transferCompleted;
     case 'transfer_failed':
       return DropLinkEventType.transferFailed;
     case 'transfer_cancelled':
       return DropLinkEventType.transferCancelled;
+    case 'clipboard_updated':
+      return DropLinkEventType.clipboardUpdated;
+    case 'link_shared':
+      return DropLinkEventType.linkShared;
     default:
       return DropLinkEventType.unknown;
   }
@@ -60,6 +72,8 @@ class DropLinkWsEvent {
   TransferItem? get transferItem {
     if (type == DropLinkEventType.transferStarted ||
         type == DropLinkEventType.transferProgress ||
+        type == DropLinkEventType.transferPaused ||
+        type == DropLinkEventType.transferResumed ||
         type == DropLinkEventType.transferCompleted ||
         type == DropLinkEventType.transferFailed ||
         type == DropLinkEventType.transferCancelled) {

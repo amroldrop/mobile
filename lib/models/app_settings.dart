@@ -6,6 +6,7 @@ class AppSettings {
     this.deviceName = 'Android Phone',
     this.themeMode = ThemeMode.system,
     this.autoReconnect = true,
+    this.clipboardSyncEnabled = false,
     this.safTreeUri,
     this.safFolderName,
   });
@@ -13,6 +14,7 @@ class AppSettings {
   final String deviceName;
   final ThemeMode themeMode;
   final bool autoReconnect;
+  final bool clipboardSyncEnabled;
   final String? safTreeUri;
   final String? safFolderName;
 
@@ -23,6 +25,7 @@ class AppSettings {
     String? deviceName,
     ThemeMode? themeMode,
     bool? autoReconnect,
+    bool? clipboardSyncEnabled,
     String? safTreeUri,
     String? safFolderName,
     bool clearSafFolder = false,
@@ -31,6 +34,7 @@ class AppSettings {
       deviceName: deviceName ?? this.deviceName,
       themeMode: themeMode ?? this.themeMode,
       autoReconnect: autoReconnect ?? this.autoReconnect,
+      clipboardSyncEnabled: clipboardSyncEnabled ?? this.clipboardSyncEnabled,
       safTreeUri: clearSafFolder ? null : (safTreeUri ?? this.safTreeUri),
       safFolderName:
           clearSafFolder ? null : (safFolderName ?? this.safFolderName),

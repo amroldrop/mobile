@@ -101,6 +101,71 @@ void main() {
       expect(evt.type, DropLinkEventType.transferCompleted);
       expect(evt.transferItem?.transferId, 'tr_9');
       expect(evt.transferItem?.sha256Verified, isTrue);
+
+      final pausedEvt = DropLinkWsEvent.fromJson({
+        'event': 'transfer_paused',
+        'timestamp': 1700000001,
+        'data': {
+          'transfer_id': 'tr_10',
+          'file_name': 'archive.zip',
+          'file_size': 4096,
+          'bytes_transferred': 1024,
+          'direction': 'download',
+          'status': 'paused',
+          'sha256_verified': false,
+          'speed_bytes_per_sec': 0,
+          'supports_range': true,
+          'created_at': 1,
+          'updated_at': 2,
+        },
+      });
+      expect(pausedEvt.type, DropLinkEventType.transferPaused);
+      final pausedItem = pausedEvt.transferItem!;
+      expect(pausedItem.status, TransferStatus.paused);
+      expect(pausedItem.isActive, isTrue);
+      expect(pausedItem.isTerminal, isFalse);
+      expect(pausedItem.canPause, isFalse);
+      expect(pausedItem.canResume, isTrue);
+      expect(pausedItem.canCancel, isTrue);
+
+      final resumedEvt = DropLinkWsEvent.fromJson({
+        'event': 'transfer_resumed',
+        'timestamp': 1700000002,
+        'data': {
+          'transfer_id': 'tr_10',
+          'file_name': 'archive.zip',
+          'file_size': 4096,
+          'bytes_transferred': 1024,
+          'direction': 'download',
+          'status': 'transferring',
+          'sha256_verified': false,
+          'speed_bytes_per_sec': 512,
+          'supports_range': true,
+          'created_at': 1,
+          'updated_at': 3,
+        },
+      });
+      expect(resumedEvt.type, DropLinkEventType.transferResumed);
+      expect(resumedEvt.transferItem?.status, TransferStatus.transferring);
+      expect(resumedEvt.transferItem?.canPause, isTrue);
+
+      final clipboardEvt = DropLinkWsEvent.fromJson({
+        'event': 'clipboard_updated',
+        'timestamp': 1700000003,
+        'data': {'text': 'hello from desktop', 'source_device': 'win'},
+      });
+      expect(clipboardEvt.type, DropLinkEventType.clipboardUpdated);
+      expect(clipboardEvt.transferItem, isNull);
+      expect(clipboardEvt.data['text'], 'hello from desktop');
+
+      final linkEvt = DropLinkWsEvent.fromJson({
+        'event': 'link_shared',
+        'timestamp': 1700000004,
+        'data': {'url': 'https://amroldrop.github.io/web-ui/', 'title': 'AmrolDrop'},
+      });
+      expect(linkEvt.type, DropLinkEventType.linkShared);
+      expect(linkEvt.transferItem, isNull);
+      expect(linkEvt.data['url'], 'https://amroldrop.github.io/web-ui/');
     });
 
     test('formatters and filename sanitization', () {

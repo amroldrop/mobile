@@ -265,13 +265,17 @@ class PairingController extends ChangeNotifier {
         }
       case DropLinkEventType.transferStarted:
       case DropLinkEventType.transferProgress:
+      case DropLinkEventType.transferResumed:
         _setState(ConnectionLifecycleState.transferring);
+      case DropLinkEventType.transferPaused:
       case DropLinkEventType.transferCompleted:
       case DropLinkEventType.transferFailed:
       case DropLinkEventType.transferCancelled:
         if (_state == ConnectionLifecycleState.transferring && !_hasActiveTransfer) {
           _setState(ConnectionLifecycleState.connected);
         }
+      case DropLinkEventType.clipboardUpdated:
+      case DropLinkEventType.linkShared:
       case DropLinkEventType.unknown:
         break;
     }

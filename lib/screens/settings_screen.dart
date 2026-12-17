@@ -199,6 +199,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: settings.autoReconnect,
                       onChanged: widget.controller.updateAutoReconnect,
                     ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      title: const Text('Clipboard Sync (explicit opt-in)'),
+                      subtitle: const Text(
+                        'Allow manual text clipboard sharing with paired Windows PC',
+                      ),
+                      value: settings.clipboardSyncEnabled,
+                      onChanged: widget.controller.updateClipboardSync,
+                    ),
                   ],
                 ),
               ),

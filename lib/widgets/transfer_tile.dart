@@ -10,12 +10,16 @@ class TransferTile extends StatelessWidget {
     required this.onCancel,
     required this.onRetry,
     required this.onRemove,
+    this.onPause,
+    this.onResume,
   });
 
   final TransferItem item;
   final VoidCallback onCancel;
   final VoidCallback onRetry;
   final VoidCallback onRemove;
+  final VoidCallback? onPause;
+  final VoidCallback? onResume;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +31,7 @@ class TransferTile extends StatelessWidget {
       TransferStatus.completed => const Color(0xFF059669),
       TransferStatus.failed => scheme.error,
       TransferStatus.cancelled => scheme.outline,
+      TransferStatus.paused => const Color(0xFFD97706),
       TransferStatus.transferring => scheme.primary,
       TransferStatus.pending => scheme.secondary,
     };
@@ -77,13 +82,25 @@ class TransferTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (item.canCancel)
+                if (item.canCancel) ...[
+                  if (item.canPause && onPause != null)
+                    IconButton(
+                      tooltip: 'Pause transfer',
+                      onPressed: onPause,
+                      icon: const Icon(Icons.pause_rounded),
+                    ),
+                  if (item.canResume && onResume != null)
+                    IconButton(
+                      tooltip: 'Resume transfer',
+                      onPressed: onResume,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                    ),
                   IconButton(
                     tooltip: 'Cancel transfer',
                     onPressed: onCancel,
                     icon: const Icon(Icons.close_rounded),
-                  )
-                else if (item.canRetry) ...[
+                  ),
+                ] else if (item.canRetry) ...[
                   IconButton(
                     tooltip: 'Retry transfer',
                     onPressed: onRetry,

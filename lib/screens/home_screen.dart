@@ -92,9 +92,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _sendFiles() async {
+  Future<void> _sendFiles({bool mediaOnly = false}) async {
     try {
-      final count = await widget.controller.pickAndSendFiles();
+      final count = await widget.controller.pickAndSendFiles(mediaOnly: mediaOnly);
       if (count > 0 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -110,6 +110,64 @@ class _HomeScreenState extends State<HomeScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(msg)),
         );
+      }
+    }
+  }
+
+  Future<void> _pushClipboard() async {
+    try {
+      await widget.controller.pushClipboardToHost();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Clipboard sent to Windows PC')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e is DropLinkException ? e.message : e.toString();
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    }
+  }
+
+  Future<void> _shareLinkDialog() async {
+    final urlController = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Send Link to Windows'),
+        content: TextField(
+          controller: urlController,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'URL',
+            hintText: 'https://...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(urlController.text.trim()),
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+    if (url == null || url.isEmpty || !mounted) return;
+    try {
+      await widget.controller.shareLinkToHost(url);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Link sent to Windows PC')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        final msg = e is DropLinkException ? e.message : e.toString();
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
     }
   }
@@ -307,6 +365,68 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            isReady ? () => _sendFiles(mediaOnly: true) : null,
+                        icon: const Icon(Icons.photo_library_outlined, size: 18),
+                        label: const Text('Photos & Videos'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: isReady ? _shareLinkDialog : null,
+                        icon: const Icon(Icons.link_rounded, size: 18),
+                        label: const Text('Send Link'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (settings.clipboardSyncEnabled && isReady) ...[
+                  const SizedBox(height: 10),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.content_paste_rounded),
+                      title: const Text('Clipboard Sync'),
+                      subtitle: Text(
+                        transfersCtrl.latestClipboardText != null
+                            ? 'From ${transfersCtrl.latestClipboardSource}: ${transfersCtrl.latestClipboardText}'
+                            : 'Tap Send to push Android clipboard to Windows',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Wrap(
+                        spacing: 4,
+                        children: [
+                          if (transfersCtrl.latestClipboardText != null)
+                            IconButton(
+                              tooltip: 'Copy to Android',
+                              onPressed: () async {
+                                await widget.controller
+                                    .copyHostClipboardToDevice();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Copied to Android clipboard'),
+                                    ),
+                                  );
+                                }
+                              },
+                              icon: const Icon(Icons.copy_rounded),
+                            ),
+                          TextButton(
+                            onPressed: _pushClipboard,
+                            child: const Text('Send'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -361,6 +481,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ...active.map(
                     (t) => TransferTile(
                       item: t,
+                      onPause: () => transfersCtrl.pauseTransfer(t.transferId),
+                      onResume: () => transfersCtrl.resumeTransfer(t.transferId),
                       onCancel: () => transfersCtrl.cancelTransfer(t.transferId),
                       onRetry: () => transfersCtrl.retryTransfer(t.transferId),
                       onRemove: () => transfersCtrl.removeTransfer(t.transferId),

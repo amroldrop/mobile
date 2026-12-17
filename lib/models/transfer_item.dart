@@ -10,6 +10,7 @@ enum TransferDirection {
 enum TransferStatus {
   pending,
   transferring,
+  paused,
   completed,
   failed,
   cancelled,
@@ -32,6 +33,8 @@ TransferStatus parseTransferStatus(String? raw) {
       return TransferStatus.pending;
     case 'transferring':
       return TransferStatus.transferring;
+    case 'paused':
+      return TransferStatus.paused;
     case 'completed':
       return TransferStatus.completed;
     case 'failed':
@@ -94,7 +97,9 @@ class TransferItem {
   }
 
   bool get isActive =>
-      status == TransferStatus.pending || status == TransferStatus.transferring;
+      status == TransferStatus.pending ||
+      status == TransferStatus.transferring ||
+      status == TransferStatus.paused;
 
   bool get isTerminal =>
       status == TransferStatus.completed ||
@@ -102,6 +107,11 @@ class TransferItem {
       status == TransferStatus.cancelled;
 
   bool get canCancel => isActive;
+
+  bool get canPause =>
+      status == TransferStatus.pending || status == TransferStatus.transferring;
+
+  bool get canResume => status == TransferStatus.paused;
 
   bool get canRetry =>
       status == TransferStatus.failed || status == TransferStatus.cancelled;

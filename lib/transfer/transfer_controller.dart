@@ -54,9 +54,19 @@ class TransferController extends ChangeNotifier {
   final List<TransferItem> _transfers = [];
   final Map<String, UploadSourceFile> _uploadSources = {};
   final Set<String> _cancelledIds = {};
+  final Set<String> _pausedIds = {};
   final Set<String> _activeDownloadIds = {};
   bool _isUploadingQueue = false;
   final List<({String transferId, UploadSourceFile source})> _pendingUploads = [];
+
+  String? _latestClipboardText;
+  String? _latestClipboardSource;
+  final List<({String url, String? title, String source})> _sharedLinks = [];
+
+  String? get latestClipboardText => _latestClipboardText;
+  String? get latestClipboardSource => _latestClipboardSource;
+  List<({String url, String? title, String source})> get sharedLinks =>
+      List.unmodifiable(_sharedLinks);
 
   List<TransferItem> get transfers => List.unmodifiable(_transfers);
 
@@ -147,6 +157,9 @@ class TransferController extends ChangeNotifier {
       _markCancelled(transferId);
       return;
     }
+    if (_pausedIds.contains(transferId)) {
+      return;
+    }
 
     final metrics = TransferSpeedCalculator();
     var lastNotifyAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -167,7 +180,8 @@ class TransferController extends ChangeNotifier {
         transferId: transferId,
         byteStream: stream,
         totalBytes: source.fileSize,
-        isCancelled: () => _cancelledIds.contains(transferId),
+        isCancelled: () =>
+            _cancelledIds.contains(transferId) || _pausedIds.contains(transferId),
         onProgress: (sent) {
           final now = DateTime.now();
           if (now.difference(lastNotifyAt).inMilliseconds >=
@@ -203,7 +217,11 @@ class TransferController extends ChangeNotifier {
         ),
       );
     } on TransferCancelledException {
-      _markCancelled(transferId);
+      if (_pausedIds.contains(transferId)) {
+        _markPaused(transferId);
+      } else {
+        _markCancelled(transferId);
+      }
     } catch (e) {
       final msg = e is DropLinkException ? e.message : e.toString();
       _markFailed(transferId, msg);
@@ -394,7 +412,28 @@ class TransferController extends ChangeNotifier {
     }
   }
 
+  Future<void> pauseTransfer(String transferId) async {
+    _pausedIds.add(transferId);
+    _pendingUploads.removeWhere((p) => p.transferId == transferId);
+    _markPaused(transferId);
+    _syncPairingTransferState();
+    notifyListeners();
+
+    final api = _api;
+    if (api != null) {
+      try {
+        await api.pauseTransfer(transferId);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> resumeTransfer(String transferId) async {
+    _pausedIds.remove(transferId);
+    await retryTransfer(transferId);
+  }
+
   Future<void> cancelTransfer(String transferId) async {
+    _pausedIds.remove(transferId);
     _cancelledIds.add(transferId);
     _pendingUploads.removeWhere((p) => p.transferId == transferId);
     _markCancelled(transferId);
@@ -480,6 +519,32 @@ class TransferController extends ChangeNotifier {
   }
 
   void _handleWsEvent(DropLinkWsEvent event) {
+    if (event.type == DropLinkEventType.clipboardUpdated) {
+      final text = event.data['text'] as String?;
+      final source = event.data['sourceDevice'] as String? ??
+          event.data['source_device'] as String? ??
+          'Windows PC';
+      if (text != null && text.isNotEmpty) {
+        _latestClipboardText = text;
+        _latestClipboardSource = source;
+        notifyListeners();
+      }
+      return;
+    }
+    if (event.type == DropLinkEventType.linkShared) {
+      final url = event.data['url'] as String?;
+      final title = event.data['title'] as String?;
+      final source = event.data['sourceDevice'] as String? ??
+          event.data['source_device'] as String? ??
+          'Windows PC';
+      if (url != null && url.isNotEmpty) {
+        _sharedLinks.insert(0, (url: url, title: title, source: source));
+        if (_sharedLinks.length > 50) _sharedLinks.removeLast();
+        notifyListeners();
+      }
+      return;
+    }
+
     final item = event.transferItem;
     if (item == null) return;
 
@@ -546,6 +611,18 @@ class TransferController extends ChangeNotifier {
       transferId,
       (t) => t.copyWith(
         status: TransferStatus.cancelled,
+        speedBytesPerSec: 0,
+        clearEta: true,
+        clearError: true,
+      ),
+    );
+  }
+
+  void _markPaused(String transferId) {
+    _updateTransfer(
+      transferId,
+      (t) => t.copyWith(
+        status: TransferStatus.paused,
         speedBytesPerSec: 0,
         clearEta: true,
         clearError: true,
