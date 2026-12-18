@@ -21,6 +21,28 @@ class WifiNetworkService {
     }
   }
 
+  Future<bool> connectToHotspot({
+    required String ssid,
+    String? passphrase,
+  }) async {
+    if (!Platform.isAndroid || ssid.trim().isEmpty) {
+      return false;
+    }
+    try {
+      final connected = await _channel.invokeMethod<bool>(
+        'connectToHotspot',
+        {
+          'ssid': ssid.trim(),
+          if (passphrase != null && passphrase.trim().isNotEmpty)
+            'passphrase': passphrase.trim(),
+        },
+      );
+      return connected ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> unbind() async {
     if (!Platform.isAndroid) {
       return;

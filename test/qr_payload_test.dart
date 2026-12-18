@@ -35,6 +35,18 @@ void main() {
       expect(payload.fingerprint, validFingerprint);
       expect(payload.deviceName, 'DESKTOP-WORK');
       expect(payload.expiresAt, validExpiry);
+      expect(payload.ssid, isNull);
+      expect(payload.passphrase, isNull);
+    });
+
+    test('parses optional hotspot ssid and passphrase from QR payload', () {
+      final map = validMap()
+        ..['ssid'] = 'AmrolDrop-PC'
+        ..['passphrase'] = 'Secret1234';
+      final payload = QrPairingPayload.parse(jsonEncode(map), now: now);
+
+      expect(payload.ssid, 'AmrolDrop-PC');
+      expect(payload.passphrase, 'Secret1234');
     });
 
     test('rejects expired QR payload', () {

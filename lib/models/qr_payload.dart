@@ -15,6 +15,8 @@ class QrPairingPayload {
     required this.fingerprint,
     required this.deviceName,
     required this.expiresAt,
+    this.ssid,
+    this.passphrase,
   });
 
   final int version;
@@ -25,6 +27,8 @@ class QrPairingPayload {
   final String fingerprint;
   final String deviceName;
   final int expiresAt;
+  final String? ssid;
+  final String? passphrase;
 
   bool isExpiredAt(DateTime now) {
     final nowSeconds = now.toUtc().millisecondsSinceEpoch ~/ 1000;
@@ -93,6 +97,15 @@ class QrPairingPayload {
       );
     }
 
+    final rawSsid = decoded['ssid'];
+    final ssid = rawSsid is String && rawSsid.trim().isNotEmpty
+        ? rawSsid.trim()
+        : null;
+    final rawPass = decoded['passphrase'];
+    final passphrase = rawPass is String && rawPass.trim().isNotEmpty
+        ? rawPass.trim()
+        : null;
+
     final payload = QrPairingPayload(
       version: version,
       host: host.trim(),
@@ -102,6 +115,8 @@ class QrPairingPayload {
       fingerprint: fingerprint,
       deviceName: deviceName,
       expiresAt: expiresAt,
+      ssid: ssid,
+      passphrase: passphrase,
     );
 
     final referenceTime = now ?? DateTime.now();
@@ -124,6 +139,8 @@ class QrPairingPayload {
         'fingerprint': fingerprint,
         'device_name': deviceName,
         'expires_at': expiresAt,
+        if (ssid != null) 'ssid': ssid,
+        if (passphrase != null) 'passphrase': passphrase,
       };
 
   static String _requireNonEmptyString(Object? value, String field) {

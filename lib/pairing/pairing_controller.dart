@@ -111,7 +111,17 @@ class PairingController extends ChangeNotifier {
     _deviceId = devId;
 
     _setState(ConnectionLifecycleState.pairing);
-    await _wifiNetworkService.bindWifiIfAvailable();
+    if (payload.ssid != null && payload.ssid!.isNotEmpty) {
+      final joined = await _wifiNetworkService.connectToHotspot(
+        ssid: payload.ssid!,
+        passphrase: payload.passphrase,
+      );
+      if (!joined) {
+        await _wifiNetworkService.bindWifiIfAvailable();
+      }
+    } else {
+      await _wifiNetworkService.bindWifiIfAvailable();
+    }
     final client = _apiClientFactory(
       host: payload.host,
       port: payload.port,
