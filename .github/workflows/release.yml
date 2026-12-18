@@ -46,7 +46,7 @@ jobs:
           flutter test --no-pub
 
       - name: Build split release APKs
-        run: flutter build apk --release --split-per-abi
+        run: flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
 
       - name: Collect release APKs and compute SHA256SUMS.txt
         shell: bash
