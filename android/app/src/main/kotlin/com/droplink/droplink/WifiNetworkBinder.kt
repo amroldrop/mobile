@@ -1,6 +1,7 @@
 package com.droplink.droplink
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -11,6 +12,7 @@ import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.atomic.AtomicBoolean
@@ -41,6 +43,10 @@ class WifiNetworkBinder(private val context: Context) : MethodChannel.MethodCall
                 }
                 connectToHotspot(ssid, passphrase, result)
             }
+            "openWifiSettings" -> {
+                openWifiPanel()
+                result.success(true)
+            }
             "unbindNetwork" -> {
                 unbindNetwork()
                 result.success(null)
@@ -49,15 +55,37 @@ class WifiNetworkBinder(private val context: Context) : MethodChannel.MethodCall
         }
     }
 
+    private fun openWifiPanel() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Intent(Settings.Panel.ACTION_WIFI)
+        } else {
+            Intent(Settings.ACTION_WIFI_SETTINGS)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
     private fun connectToHotspot(
         ssid: String,
         passphrase: String?,
         result: MethodChannel.Result,
     ) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         if (cm == null) {
             result.success(false)
             return
+        }
+
+        if (wm != null && !wm.isWifiEnabled) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                @Suppress("DEPRECATION")
+                wm.isWifiEnabled = true
+            } else {
+                openWifiPanel()
+                result.success(false)
+                return
+            }
         }
 
         // Fast-path: if already connected to the target SSID, just bind sockets to Wi-Fi.
@@ -94,12 +122,14 @@ class WifiNetworkBinder(private val context: Context) : MethodChannel.MethodCall
                 }
             }
             activeCallback = callback
-            try {
-                cm.requestNetwork(request, callback, CONNECT_TIMEOUT_MS)
-            } catch (_: Exception) {
-                unregisterActiveCallback(cm)
-                if (replied.compareAndSet(false, true)) {
-                    result.success(false)
+            mainHandler.post {
+                try {
+                    cm.requestNetwork(request, callback, CONNECT_TIMEOUT_MS)
+                } catch (_: Exception) {
+                    unregisterActiveCallback(cm)
+                    if (replied.compareAndSet(false, true)) {
+                        result.success(false)
+                    }
                 }
             }
         } else {

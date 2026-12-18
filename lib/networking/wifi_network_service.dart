@@ -43,6 +43,13 @@ class WifiNetworkService {
     }
   }
 
+  Future<void> openWifiSettings() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('openWifiSettings');
+    } catch (_) {}
+  }
+
   Future<void> unbind() async {
     if (!Platform.isAndroid) {
       return;

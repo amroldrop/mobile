@@ -55,6 +55,8 @@ class PairingController extends ChangeNotifier {
   List<PairedCredentials> _trustedLaptops = const [];
   DropLinkApiClient? _apiClient;
   String? _errorMessage;
+  String? _pendingHotspotSsid;
+  String? _pendingHotspotPassphrase;
   String? _deviceId;
   bool _hasActiveTransfer = false;
 
@@ -68,6 +70,8 @@ class PairingController extends ChangeNotifier {
   List<PairedCredentials> get trustedLaptops => _trustedLaptops;
   DropLinkApiClient? get apiClient => _apiClient;
   String? get errorMessage => _errorMessage;
+  String? get pendingHotspotSsid => _pendingHotspotSsid;
+  String? get pendingHotspotPassphrase => _pendingHotspotPassphrase;
   String? get deviceId => _deviceId;
   Stream<DropLinkWsEvent> get events => _wsClient.events;
 
@@ -107,6 +111,8 @@ class PairingController extends ChangeNotifier {
     _reconnectTimer?.cancel();
     _errorMessage = null;
     final payload = QrPairingPayload.parse(rawQrJson);
+    _pendingHotspotSsid = payload.ssid;
+    _pendingHotspotPassphrase = payload.passphrase;
     final devId = _deviceId ?? await _credentialStore.getOrCreateDeviceId();
     _deviceId = devId;
 
@@ -160,6 +166,8 @@ class PairingController extends ChangeNotifier {
 
       await _connectWebSocket(creds);
       _reconnectAttempt = 0;
+      _pendingHotspotSsid = null;
+      _pendingHotspotPassphrase = null;
       _setState(ConnectionLifecycleState.connected);
     } catch (e) {
       client.close();

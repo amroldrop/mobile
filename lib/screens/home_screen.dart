@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/errors.dart';
 import '../core/formatters.dart';
 import '../core/lifecycle_state.dart';
+import '../networking/wifi_network_service.dart';
 import '../services/droplink_app_controller.dart';
 import '../widgets/connected_laptop_card.dart';
 import '../widgets/lifecycle_banner.dart';
@@ -34,12 +36,79 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     } catch (e) {
       if (mounted) {
-        final msg = e is DropLinkException ? e.message : e.toString();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
-        );
+        final ssid = widget.controller.pairing.pendingHotspotSsid;
+        final pass = widget.controller.pairing.pendingHotspotPassphrase;
+        if (ssid != null && ssid.isNotEmpty) {
+          await _showHotspotFallbackDialog(ssid, pass, raw);
+        } else {
+          final msg = e is DropLinkException ? e.message : e.toString();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg)),
+          );
+        }
       }
     }
+  }
+
+  Future<void> _showHotspotFallbackDialog(
+    String ssid,
+    String? passphrase,
+    String rawQr,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Connect to PC Hotspot'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Android could not join the hotspot automatically. Connect to this Wi-Fi network and tap Retry:',
+            ),
+            const SizedBox(height: 12),
+            SelectableText('Wi-Fi Name: $ssid',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            if (passphrase != null && passphrase.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              SelectableText('Password: $passphrase',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ],
+          ],
+        ),
+        actions: [
+          if (passphrase != null && passphrase.isNotEmpty)
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: passphrase));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Hotspot password copied')),
+                );
+              },
+              child: const Text('Copy Password'),
+            ),
+          TextButton(
+            onPressed: () => WifiNetworkService().openWifiSettings(),
+            child: const Text('Open Wi-Fi'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              try {
+                await widget.controller.pairWithQrPayload(rawQr);
+              } catch (err) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(err.toString())),
+                  );
+                }
+              }
+            },
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _editEndpointAndReconnect() async {
