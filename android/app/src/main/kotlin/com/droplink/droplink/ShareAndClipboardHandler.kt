@@ -43,6 +43,39 @@ class ShareAndClipboardHandler(
                 initialSharePayload = null
                 result.success(payload)
             }
+            "getAppInfo" -> {
+                try {
+                    val pm = activity.packageManager
+                    val pInfo = pm.getPackageInfo(activity.packageName, 0)
+                    result.success(
+                        mapOf(
+                            "version" to (pInfo.versionName ?: "0.4.1"),
+                            "supportedAbis" to Build.SUPPORTED_ABIS.toList(),
+                        )
+                    )
+                } catch (_: Exception) {
+                    result.success(
+                        mapOf(
+                            "version" to "0.4.1",
+                            "supportedAbis" to Build.SUPPORTED_ABIS.toList(),
+                        )
+                    )
+                }
+            }
+            "openUrl" -> {
+                val url = call.argument<String>("url")?.trim()
+                if (url.isNullOrEmpty() || !(url.startsWith("https://") || url.startsWith("http://"))) {
+                    result.error("INVALID_URL", "Invalid URL", null)
+                    return
+                }
+                try {
+                    val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                    activity.startActivity(viewIntent)
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.error("OPEN_URL_ERROR", e.message, null)
+                }
+            }
             "readClipboardImage" -> {
                 val maxBytes = call.argument<Int>("maxBytes") ?: DEFAULT_MAX_IMAGE_BYTES
                 try {

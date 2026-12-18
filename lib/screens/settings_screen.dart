@@ -219,6 +219,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ? widget.controller.updateClipboardImageSync
                           : null,
                     ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.system_update_rounded),
+                      title: const Text('App Updates'),
+                      subtitle: Text(
+                        widget.controller.availableUpdate != null
+                            ? 'v${widget.controller.availableUpdate!.latestVersion} available (current: v${widget.controller.appVersion})'
+                            : 'Current version: v${widget.controller.appVersion}',
+                      ),
+                      trailing: widget.controller.checkingUpdate
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : TextButton(
+                              onPressed: widget.controller.availableUpdate != null
+                                  ? widget.controller.openUpdateDownload
+                                  : () async {
+                                      final upd = await widget.controller
+                                          .checkForUpdates();
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            upd != null
+                                                ? 'Update v${upd.latestVersion} available!'
+                                                : 'You are on the latest version.',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                              child: Text(
+                                widget.controller.availableUpdate != null
+                                    ? 'Download'
+                                    : 'Check',
+                              ),
+                            ),
+                    ),
                   ],
                 ),
               ),

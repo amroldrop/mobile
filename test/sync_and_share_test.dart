@@ -1,5 +1,6 @@
 import 'package:droplink/models/sync_rule.dart';
 import 'package:droplink/models/ws_event.dart';
+import 'package:droplink/services/app_update_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -91,6 +92,34 @@ void main() {
         'data': {'ruleId': 'rule_1', 'remoteLabel': 'DCIM/Camera'},
       });
       expect(triggeredEvt.type, DropLinkEventType.syncTriggered);
+    });
+  });
+
+  group('AppUpdateService', () {
+    test('compares semver versions and selects matching ABI APK asset', () {
+      expect(AppUpdateService.isNewerVersion('v0.4.2', '0.4.1+5'), isTrue);
+      expect(AppUpdateService.isNewerVersion('v0.5.0', '0.4.9'), isTrue);
+      expect(AppUpdateService.isNewerVersion('v0.4.1', '0.4.1'), isFalse);
+      expect(AppUpdateService.isNewerVersion('v0.4.0', '0.4.1'), isFalse);
+
+      final assets = [
+        {
+          'name': 'app-armeabi-v7a-release.apk',
+          'browser_download_url': 'https://example.com/v7a.apk',
+        },
+        {
+          'name': 'app-arm64-v8a-release.apk',
+          'browser_download_url': 'https://example.com/arm64.apk',
+        },
+      ];
+      expect(
+        AppUpdateService.selectBestApkUrl(assets, ['arm64-v8a', 'armeabi-v7a']),
+        'https://example.com/arm64.apk',
+      );
+      expect(
+        AppUpdateService.selectBestApkUrl(assets, ['armeabi-v7a']),
+        'https://example.com/v7a.apk',
+      );
     });
   });
 }

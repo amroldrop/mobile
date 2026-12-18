@@ -1,6 +1,11 @@
 /// Application-wide constants for AmrolDrop mobile.
 abstract final class DropLinkConstants {
   static const String appName = 'AmrolDrop';
+  static const String fallbackAppVersion = '0.4.1';
+  static const String githubMobileLatestReleaseApi =
+      'https://api.github.com/repos/amroldrop/mobile/releases/latest';
+  static const String githubMobileReleasesUrl =
+      'https://github.com/amroldrop/mobile/releases';
   static const int protocolVersion = 1;
   static const int transferChunkSizeBytes = 256 * 1024;
   static const int safWriteCoalesceBytes = 512 * 1024;

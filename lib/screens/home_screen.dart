@@ -236,6 +236,50 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
+                if (widget.controller.availableUpdate != null) ...[
+                  Card(
+                    color: scheme.primaryContainer,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.system_update_rounded,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'AmrolDrop v${widget.controller.availableUpdate!.latestVersion} is available',
+                              style: TextStyle(
+                                color: scheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: widget.controller.openUpdateDownload,
+                            child: const Text('Update'),
+                          ),
+                          IconButton(
+                            tooltip: 'Dismiss',
+                            onPressed: widget.controller.dismissUpdate,
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 LifecycleBanner(
                   state: pairing.state,
                   laptopName: pairing.activeCredentials?.laptopName,

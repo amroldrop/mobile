@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mime/mime.dart';
 
+import '../core/constants.dart';
 import '../core/errors.dart';
+import 'app_update_service.dart';
 
 import '../core/formatters.dart';
 import '../core/lifecycle_state.dart';
@@ -46,6 +48,7 @@ class DropLinkAppController extends ChangeNotifier {
 
   final SettingsStore _settingsStore;
   final SafStorageService _safStorage;
+  final AppUpdateService _updateService = AppUpdateService();
   late final PairingController _pairing;
   late final TransferController _transfers;
   StreamSubscription<DropLinkWsEvent>? _wsEcoSub;
@@ -57,6 +60,10 @@ class DropLinkAppController extends ChangeNotifier {
   String? _noticeMessage;
   List<FolderSyncRule> _syncRules = const [];
   SharedIntentPayload? _pendingShare;
+  String _appVersion = DropLinkConstants.fallbackAppVersion;
+  List<String> _supportedAbis = const ['arm64-v8a', 'armeabi-v7a'];
+  AppUpdateInfo? _availableUpdate;
+  bool _checkingUpdate = false;
 
   PairingController get pairing => _pairing;
   TransferController get transfers => _transfers;
@@ -66,6 +73,9 @@ class DropLinkAppController extends ChangeNotifier {
   bool get safFolderValid => _safFolderValid;
   String? get noticeMessage => _noticeMessage;
   List<FolderSyncRule> get syncRules => List.unmodifiable(_syncRules);
+  String get appVersion => _appVersion;
+  AppUpdateInfo? get availableUpdate => _availableUpdate;
+  bool get checkingUpdate => _checkingUpdate;
 
   Future<void> initialize() async {
     _settings = await _settingsStore.load();
@@ -104,6 +114,53 @@ class DropLinkAppController extends ChangeNotifier {
           })
           .catchError((_) {}),
     );
+
+    unawaited(_loadAppInfoAndCheckUpdate());
+  }
+
+  Future<void> _loadAppInfoAndCheckUpdate() async {
+    try {
+      final info = await _ecosystemChannel
+          .invokeMapMethod<String, dynamic>('getAppInfo');
+      if (info != null) {
+        final v = info['version']?.toString().trim();
+        if (v != null && v.isNotEmpty) _appVersion = v;
+        final abis = info['supportedAbis'];
+        if (abis is List) {
+          _supportedAbis = abis.map((e) => e.toString()).toList();
+        }
+      }
+    } catch (_) {}
+    await checkForUpdates();
+  }
+
+  Future<AppUpdateInfo?> checkForUpdates() async {
+    if (_checkingUpdate) return _availableUpdate;
+    _checkingUpdate = true;
+    notifyListeners();
+    try {
+      _availableUpdate = await _updateService.checkForUpdate(
+        currentVersion: _appVersion,
+        supportedAbis: _supportedAbis,
+      );
+      return _availableUpdate;
+    } finally {
+      _checkingUpdate = false;
+      notifyListeners();
+    }
+  }
+
+  void dismissUpdate() {
+    _availableUpdate = null;
+    notifyListeners();
+  }
+
+  Future<void> openUpdateDownload() async {
+    final url = _availableUpdate?.downloadUrl ??
+        DropLinkConstants.githubMobileReleasesUrl;
+    try {
+      await _ecosystemChannel.invokeMethod<void>('openUrl', {'url': url});
+    } catch (_) {}
   }
 
   Future<void> _refreshSafFolderState() async {
