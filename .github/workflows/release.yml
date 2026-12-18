@@ -45,6 +45,18 @@ jobs:
           flutter analyze --no-pub --no-fatal-infos
           flutter test --no-pub
 
+      - name: Configure Android release signing
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        shell: bash
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/app/amroldrop-release.jks
+          cat <<EOF > android/key.properties
+          storeFile=amroldrop-release.jks
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          EOF
+
       - name: Build split release APKs
         run: flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
 
@@ -64,6 +76,4 @@ jobs:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           name: "AmrolDrop Mobile ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           generate_release_notes: true
-          body: |
-            > **Note**: Split release APKs are currently signed with the Android debug keystore unless a production release keystore is configured.
           files: release-assets/*
